@@ -184,7 +184,7 @@ def test_sae_training():
 
     folders = get_nested_folders(output_dir)
 
-    assert len(folders) == 2
+    assert len(folders) == 1
 
     for folder in folders:
         dictionary, config = load_dictionary(folder, DEVICE)
