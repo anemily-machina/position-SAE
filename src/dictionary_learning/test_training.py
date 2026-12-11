@@ -1,4 +1,4 @@
-from ..dictionary_learning.tests.test_end_to_end import test_sae_training
+from src.dictionary_learning.tests.test_end_to_end import test_sae_training
 
 
 def main():
