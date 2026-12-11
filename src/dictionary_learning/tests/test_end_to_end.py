@@ -218,7 +218,7 @@ def test_evaluation():
 
     for ae_path in ae_paths:
         dictionary, config = load_dictionary(ae_path, DEVICE)
-        dictionary = dictionary.to(dtype="cuda:0")
+        # dictionary = dictionary.to(dtype="cuda:0")
 
         activation_dim = config["trainer"]["activation_dim"]
         context_length = config["buffer"]["ctx_len"]
