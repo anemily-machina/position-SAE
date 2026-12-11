@@ -21,7 +21,7 @@ from dictionary_learning.dictionary import (
 )
 from dictionary_learning.evaluation import evaluate
 
-from ....src.buffer import make_subsampling_load_buffer
+from buffer import make_subsampling_load_buffer
 
 EXPECTED_RESULTS = {
     "AutoEncoderTopK": {
