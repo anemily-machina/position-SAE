@@ -221,7 +221,7 @@ def test_evaluation():
         # dictionary = dictionary.to(dtype="cuda:0")
 
         activation_dim = config["trainer"]["activation_dim"]
-        context_length = config["buffer"]["ctx_len"]
+        context_length = 128
 
         activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
