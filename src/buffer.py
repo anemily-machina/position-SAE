@@ -222,7 +222,7 @@ class ActivationBuffer:
 
         # make one buffer
         if self.activations is not None:
-            self.activations = torch.cat((new_buffer, self.self.activations), dim=0)
+            self.activations = torch.cat((new_buffer, self.activations), dim=0)
         else:
             self.activations = new_buffer
 
@@ -378,13 +378,13 @@ class LoadActivationBuffer:
         while cur_buffer_size < self.buffer_size:
 
             # load file when it exists
-            files = os.listdir(self.self.activation_folder)
+            files = os.listdir(self.activation_folder)
             while len(files) == 0:
-                files = os.listdir(self.self.activation_folder)
+                files = os.listdir(self.activation_folder)
 
             files = sorted(files)  # make it deterministic
 
-            fname = os.path.join(self.self.activation_folder, files[0])
+            fname = os.path.join(self.activation_folder, files[0])
 
             new_activations = load_torch(fname)
             new_activations = new_activations.to(self.device)
