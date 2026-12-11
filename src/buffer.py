@@ -450,11 +450,11 @@ def make_standardize_activations_fn(mean, std) -> callable:
 
 
 @torch.no_grad()
-def make_subsampling_load_buffer():
+def make_subsampling_load_buffer(device="cpu"):
 
     output_folder = "../data/positional-SAE/activation_files"
 
-    buffer = LoadActivationBuffer(output_folder)
+    buffer = LoadActivationBuffer(output_folder, device=device)
 
     return buffer
 

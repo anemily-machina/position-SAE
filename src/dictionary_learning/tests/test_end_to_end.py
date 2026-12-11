@@ -172,7 +172,7 @@ def test_sae_training():
     print(f"len trainer configs: {len(trainer_configs)}")
     output_dir = f"{SAVE_DIR}/testing"
 
-    activation_buffer = make_subsampling_load_buffer()
+    activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
     trainSAE(
         data=activation_buffer,
