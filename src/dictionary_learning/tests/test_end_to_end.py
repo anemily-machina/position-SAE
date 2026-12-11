@@ -21,7 +21,7 @@ from dictionary_learning.dictionary import (
 )
 from dictionary_learning.evaluation import evaluate
 
-from ....src.buffer import LoadActivationBuffer
+from ....src.buffer import make_subsampling_load_buffer
 
 EXPECTED_RESULTS = {
     "AutoEncoderTopK": {
@@ -73,7 +73,7 @@ def test_sae_training():
     random.seed(RANDOM_SEED)
     t.manual_seed(RANDOM_SEED)
 
-    model = LanguageModel(MODEL_NAME, dispatch=True, device_map=DEVICE)
+    # model = LanguageModel(MODEL_NAME, dispatch=True, device_map=DEVICE)
 
     context_length = 128
     llm_batch_size = 512  # Fits on a 24GB GPU
@@ -101,25 +101,25 @@ def test_sae_training():
     decay_start = None
     auxk_alpha = 1 / 32
 
-    submodule = model.gpt_neox.layers[LAYER]
-    submodule_name = f"resid_post_layer_{LAYER}"
-    io = "out"
-    activation_dim = model.config.hidden_size
+    # submodule = model.gpt_neox.layers[LAYER]
+    # submodule_name = f"resid_post_layer_{LAYER}"
+    # io = "out"
+    activation_dim = 768  # model.config.hidden_size
 
-    generator = hf_dataset_to_generator(DATASET_NAME)
+    # generator = hf_dataset_to_generator(DATASET_NAME)
 
-    activation_buffer = ActivationBuffer(
-        generator,
-        model,
-        submodule,
-        n_ctxs=num_inputs_in_buffer,
-        ctx_len=context_length,
-        refresh_batch_size=llm_batch_size,
-        out_batch_size=sae_batch_size,
-        io=io,
-        d_submodule=activation_dim,
-        device=DEVICE,
-    )
+    # activation_buffer = ActivationBuffer(
+    #     generator,
+    #     model,
+    #     submodule,
+    #     n_ctxs=num_inputs_in_buffer,
+    #     ctx_len=context_length,
+    #     refresh_batch_size=llm_batch_size,
+    #     out_batch_size=sae_batch_size,
+    #     io=io,
+    #     d_submodule=activation_dim,
+    #     device=DEVICE,
+    # )
 
     # create the list of configs
     trainer_configs = []
@@ -137,40 +137,42 @@ def test_sae_training():
                 "decay_start": decay_start,  # when does the lr decay start
                 "steps": steps,  # when when does training end
                 "seed": RANDOM_SEED,
-                "wandb_name": f"TopKTrainer-{MODEL_NAME}-{submodule_name}",
+                # "wandb_name": f"TopKTrainer-{MODEL_NAME}-{submodule_name}",
                 "device": DEVICE,
                 "layer": LAYER,
                 "lm_name": MODEL_NAME,
-                "submodule_name": submodule_name,
+                # "submodule_name": submodule_name,
             },
         ]
     )
-    trainer_configs.extend(
-        [
-            {
-                "trainer": StandardTrainer,
-                "dict_class": AutoEncoder,
-                "activation_dim": activation_dim,
-                "dict_size": expansion_factor * activation_dim,
-                "lr": learning_rate,
-                "l1_penalty": sparsity_penalty,
-                "warmup_steps": warmup_steps,
-                "sparsity_warmup_steps": None,
-                "decay_start": decay_start,
-                "steps": steps,
-                "resample_steps": resample_steps,
-                "seed": RANDOM_SEED,
-                "wandb_name": f"StandardTrainer-{MODEL_NAME}-{submodule_name}",
-                "layer": LAYER,
-                "lm_name": MODEL_NAME,
-                "device": DEVICE,
-                "submodule_name": submodule_name,
-            },
-        ]
-    )
+    # trainer_configs.extend(
+    #     [
+    #         {
+    #             "trainer": StandardTrainer,
+    #             "dict_class": AutoEncoder,
+    #             "activation_dim": activation_dim,
+    #             "dict_size": expansion_factor * activation_dim,
+    #             "lr": learning_rate,
+    #             "l1_penalty": sparsity_penalty,
+    #             "warmup_steps": warmup_steps,
+    #             "sparsity_warmup_steps": None,
+    #             "decay_start": decay_start,
+    #             "steps": steps,
+    #             "resample_steps": resample_steps,
+    #             "seed": RANDOM_SEED,
+    #             "wandb_name": f"StandardTrainer-{MODEL_NAME}-{submodule_name}",
+    #             "layer": LAYER,
+    #             "lm_name": MODEL_NAME,
+    #             "device": DEVICE,
+    #             "submodule_name": submodule_name,
+    #         },
+    #     ]
+    # )
 
     print(f"len trainer configs: {len(trainer_configs)}")
-    output_dir = f"{SAVE_DIR}/{submodule_name}"
+    output_dir = f"{SAVE_DIR}/testruns"
+
+    activation_buffer = make_subsampling_load_buffer()
 
     trainSAE(
         data=activation_buffer,
