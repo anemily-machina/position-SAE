@@ -104,7 +104,7 @@ def test_sae_training():
     # submodule = model.gpt_neox.layers[LAYER]
     # submodule_name = f"resid_post_layer_{LAYER}"
     # io = "out"
-    activation_dim = 768  # model.config.hidden_size
+    activation_dim = 512  # model.config.hidden_size
 
     # generator = hf_dataset_to_generator(DATASET_NAME)
 
