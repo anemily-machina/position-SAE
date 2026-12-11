@@ -322,6 +322,7 @@ class LoadActivationBuffer:
         device="cpu",
     ):
         self.output_folder = output_folder
+        self.activation_folder = os.path.join(output_folder, "activations/")
         self.buffer_size = buffer_size
         if refresh_size is None:
             self.refresh_size = self.buffer_size // 2
@@ -377,13 +378,13 @@ class LoadActivationBuffer:
         while cur_buffer_size < self.buffer_size:
 
             # load file when it exists
-            files = os.listdir(self.output_folder)
+            files = os.listdir(self.self.activation_folder)
             while len(files) == 0:
-                files = os.listdir(self.output_folder)
+                files = os.listdir(self.self.activation_folder)
 
             files = sorted(files)  # make it deterministic
 
-            fname = os.path.join(self.output_folder, files[0])
+            fname = os.path.join(self.self.activation_folder, files[0])
 
             new_activations = load_torch(fname)
             new_activations = new_activations.to(self.device)
@@ -451,7 +452,7 @@ def make_standardize_activations_fn(mean, std) -> callable:
 @torch.no_grad()
 def make_subsampling_load_buffer():
 
-    output_folder = "../data/positional-SAE/temp_activations"
+    output_folder = "../data/positional-SAE/activation_files"
 
     buffer = LoadActivationBuffer(output_folder)
 
