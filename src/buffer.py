@@ -374,15 +374,13 @@ class LoadActivationBuffer:
         else:
             cur_buffer_size = 0
 
+        # load file when it exists
+        files = os.listdir(self.activation_folder)
+
+        files = sorted(files)  # make it deterministic
+
         new_buffer = []
         while cur_buffer_size < self.buffer_size:
-
-            # load file when it exists
-            files = os.listdir(self.activation_folder)
-            while len(files) == 0:
-                files = os.listdir(self.activation_folder)
-
-            files = sorted(files)  # make it deterministic
 
             fname = os.path.join(self.activation_folder, files[0])
 
@@ -391,8 +389,6 @@ class LoadActivationBuffer:
 
             new_buffer.append(new_activations)
             cur_buffer_size += len(new_activations)
-
-            os.remove(fname)
 
         if self.activations is not None:
             new_buffer += [self.activations]
