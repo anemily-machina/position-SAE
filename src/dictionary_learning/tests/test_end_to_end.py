@@ -1,9 +1,3 @@
-import torch as t
-from nnsight import LanguageModel
-import os
-import json
-import random
-
 from dictionary_learning.training import trainSAE
 from dictionary_learning.dl_trainers.standard import StandardTrainer
 from dictionary_learning.dl_trainers.top_k import TopKTrainer, AutoEncoderTopK
@@ -22,6 +16,14 @@ from dictionary_learning.dictionary import (
 from dictionary_learning.evaluation import evaluate
 
 from buffer import make_subsampling_load_buffer
+
+from itertools import product
+import os
+import json
+import random
+
+import torch as t
+from nnsight import LanguageModel
 
 EXPECTED_RESULTS = {
     "AutoEncoderTopK": {
@@ -86,7 +88,6 @@ def test_sae_training():
 
     # sae training parameters
     k = 40
-    sparsity_penalty = 2.0
     expansion_factor = 8
 
     steps = int(num_tokens / sae_batch_size)  # Total number of batches to train
@@ -101,25 +102,7 @@ def test_sae_training():
     decay_start = None
     auxk_alpha = 1 / 32
 
-    # submodule = model.gpt_neox.layers[LAYER]
-    # submodule_name = f"resid_post_layer_{LAYER}"
-    # io = "out"
     activation_dim = 512  # model.config.hidden_size
-
-    # generator = hf_dataset_to_generator(DATASET_NAME)
-
-    # activation_buffer = ActivationBuffer(
-    #     generator,
-    #     model,
-    #     submodule,
-    #     n_ctxs=num_inputs_in_buffer,
-    #     ctx_len=context_length,
-    #     refresh_batch_size=llm_batch_size,
-    #     out_batch_size=sae_batch_size,
-    #     io=io,
-    #     d_submodule=activation_dim,
-    #     device=DEVICE,
-    # )
 
     # create the list of configs
     trainer_configs = []
@@ -249,3 +232,77 @@ def test_evaluation():
 
         # print(f"Max diff: {max_diff}, max diff %: {max_diff_percent}")
         # assert max_diff < EVAL_TOLERANCE
+
+
+def test_hyperparameters():
+    random.seed(RANDOM_SEED)
+    t.manual_seed(RANDOM_SEED)
+
+    sae_batch_size = 8192
+
+    num_tokens = 1_000_000_000
+    steps = int(num_tokens / sae_batch_size)  # Total number of batches to train
+    save_steps = None
+
+    # ~16K, ~32K, ~64K, ~128K, ~256K, ~512K
+    all_expansion_factor = [32, 64, 128, 256, 512, 1024]
+    all_k = [10, 20, 40, 80, 160]
+    all_learning_rate = [None, 1e-4, 3e-4, 7e-4, 1e-5, 3e-5, 7e-5]
+    all_warmup_steps = [0, 1000]
+    param_iter = product(
+        all_expansion_factor, all_k, all_learning_rate, all_warmup_steps
+    )
+
+    # topk sae training parameters
+    auxk_alpha = 1 / 32
+
+    activation_dim = 512  # model.config.hidden_size
+
+    # create the list of configs
+    trainer_configs = []
+
+    for params in param_iter:
+        expansion_factor, k, learning_rate, warmup_steps = params
+        trainer_configs.extend(
+            [
+                {
+                    "trainer": TopKTrainer,
+                    "dict_class": AutoEncoderTopK,
+                    "lr": learning_rate,
+                    "activation_dim": activation_dim,
+                    "dict_size": expansion_factor * activation_dim,
+                    "k": k,
+                    "auxk_alpha": auxk_alpha,  # see Appendix A.2
+                    "warmup_steps": warmup_steps,
+                    "decay_start": None,  # when does the lr decay start
+                    "steps": steps,  # when when does training end
+                    "seed": None,
+                    "device": DEVICE,
+                    "layer": LAYER,
+                    "lm_name": MODEL_NAME,
+                },
+            ]
+        )
+
+    print(f"len trainer configs: {len(trainer_configs)}")
+    output_dir = f"{SAVE_DIR}/testing"
+
+    activation_buffer = make_subsampling_load_buffer(device="cuda:0")
+
+    trainSAE(
+        data=activation_buffer,
+        trainer_configs=trainer_configs,
+        steps=steps,
+        save_steps=save_steps,
+        save_dir=output_dir,
+    )
+
+    folders = get_nested_folders(output_dir)
+
+    assert len(folders) == len(trainer_configs)
+
+    for folder in folders:
+        dictionary, config = load_dictionary(folder, DEVICE)
+
+        assert dictionary is not None
+        assert config is not None
