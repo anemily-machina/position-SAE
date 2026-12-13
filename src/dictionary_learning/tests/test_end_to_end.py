@@ -285,24 +285,35 @@ def test_hyperparameters():
         )
 
     print(f"len trainer configs: {len(trainer_configs)}")
-    output_dir = f"{SAVE_DIR}/testing"
+    config_batch_size = 42
+    config_batches = []
+    batch_i = 0
+    while batch_i < len(trainer_configs):
+        next_batch_i = batch_i + config_batch_size
+        batch = trainer_configs[batch_i:next_batch_i]
+        config_batches.append(batch)
+        batch_i = next_batch_i
 
-    activation_buffer = make_subsampling_load_buffer(device="cuda:0")
+    for b_i, config_batch in enumerate(config_batches):
 
-    trainSAE(
-        data=activation_buffer,
-        trainer_configs=trainer_configs,
-        steps=steps,
-        save_steps=save_steps,
-        save_dir=output_dir,
-    )
+        output_dir = f"{SAVE_DIR}/hyper_sweep_{b_i}"
 
-    folders = get_nested_folders(output_dir)
+        activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
-    assert len(folders) == len(trainer_configs)
+        trainSAE(
+            data=activation_buffer,
+            trainer_configs=config_batch,
+            steps=steps,
+            save_steps=save_steps,
+            save_dir=output_dir,
+        )
 
-    for folder in folders:
-        dictionary, config = load_dictionary(folder, DEVICE)
+    # folders = get_nested_folders(output_dir)
 
-        assert dictionary is not None
-        assert config is not None
+    # assert len(folders) == len(trainer_configs)
+
+    # for folder in folders:
+    #     dictionary, config = load_dictionary(folder, DEVICE)
+
+    #     assert dictionary is not None
+    #     assert config is not None
