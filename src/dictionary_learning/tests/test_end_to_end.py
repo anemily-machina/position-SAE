@@ -241,7 +241,7 @@ def test_hyperparameters():
     sae_batch_size = 8192
 
     num_tokens = 100_000_000
-    steps = int(num_tokens / sae_batch_size)  # Total number of batches to train
+    steps = num_tokens // sae_batch_size  # Total number of batches to train
     save_steps = None
 
     # ~16K, ~32K, ~64K, ~128K, ~256K, ~512K

@@ -386,8 +386,6 @@ class LoadActivationBuffer:
             fname = os.path.join(self.activation_folder, self.files[-1])
 
             new_activations = load_torch(fname)
-            print(new_activations.size())
-            exit()
             new_activations = new_activations.to(self.device)
 
             new_buffer.append(new_activations)
