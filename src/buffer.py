@@ -373,6 +373,10 @@ class LoadActivationBuffer:
     @torch.no_grad()
     def refresh(self):
 
+        # nothing left to add
+        if len(self.files) == 0:
+            return
+
         # compact remaining activations
         if self.activations is not None:
             self.activations = self.activations[~self.read]
