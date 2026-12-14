@@ -334,6 +334,12 @@ class LoadActivationBuffer:
         self.activations = None
         self.read = None
 
+        files = os.listdir(self.activation_folder)
+
+        files = sorted(files)  # make it deterministic
+
+        self.files = files
+
     def __iter__(self):
         return self
 
@@ -374,21 +380,20 @@ class LoadActivationBuffer:
         else:
             cur_buffer_size = 0
 
-        # load file when it exists
-        files = os.listdir(self.activation_folder)
-
-        files = sorted(files)  # make it deterministic
-
         new_buffer = []
-        while cur_buffer_size < self.buffer_size:
+        while cur_buffer_size < self.buffer_size and len(self.files) > 0:
 
-            fname = os.path.join(self.activation_folder, files[0])
+            fname = os.path.join(self.activation_folder, self.files[-1])
 
             new_activations = load_torch(fname)
+            print(new_activations.size())
+            exit()
             new_activations = new_activations.to(self.device)
 
             new_buffer.append(new_activations)
             cur_buffer_size += len(new_activations)
+
+            self.files.pop(-1)
 
         if self.activations is not None:
             new_buffer += [self.activations]
