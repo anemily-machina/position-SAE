@@ -250,8 +250,13 @@ def test_hyperparameters():
     all_learning_rate = [None, 1e-4, 3e-4, 7e-4, 1e-5, 3e-5, 7e-5]
     all_warmup_steps = [0, 1000]
     param_iter = product(
-        all_expansion_factor, all_k, all_learning_rate, all_warmup_steps
+        all_learning_rate, all_warmup_steps, all_k, all_expansion_factor
     )
+
+    for k in param_iter:
+        print(k)
+
+    exit()
 
     # topk sae training parameters
     auxk_alpha = 1 / 32
