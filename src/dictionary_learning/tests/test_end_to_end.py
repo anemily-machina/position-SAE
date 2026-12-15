@@ -244,8 +244,8 @@ def test_hyperparameters():
     steps = num_tokens // sae_batch_size  # Total number of batches to train
     save_steps = None
 
-    # ~16K, ~32K, ~64K, ~128K, ~256K, ~512K
-    all_expansion_factor = [32, 64, 128, 256, 512, 1024]
+    # ~16K, ~32K, ~64K, ~128K, ~256K
+    all_expansion_factor = [32, 64, 128, 256, 512]
     all_k = [10, 20, 40, 80, 160]
     all_learning_rate = [None, 1e-4, 3e-4, 7e-4, 1e-5, 3e-5, 7e-5]
     all_warmup_steps = [0, 1000]
@@ -285,7 +285,7 @@ def test_hyperparameters():
         )
 
     print(f"len trainer configs: {len(trainer_configs)}")
-    config_batch_size = 6
+    config_batch_size = 5
     config_batches = []
     batch_i = 0
     while batch_i < len(trainer_configs):
