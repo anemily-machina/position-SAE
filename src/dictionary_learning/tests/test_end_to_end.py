@@ -253,11 +253,6 @@ def test_hyperparameters():
         all_learning_rate, all_warmup_steps, all_k, all_expansion_factor
     )
 
-    for k in param_iter:
-        print(k)
-
-    exit()
-
     # topk sae training parameters
     auxk_alpha = 1 / 32
 
@@ -290,7 +285,7 @@ def test_hyperparameters():
         )
 
     print(f"len trainer configs: {len(trainer_configs)}")
-    config_batch_size = 42
+    config_batch_size = 36
     config_batches = []
     batch_i = 0
     while batch_i < len(trainer_configs):
