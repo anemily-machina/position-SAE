@@ -285,7 +285,7 @@ def test_hyperparameters():
         )
 
     print(f"len trainer configs: {len(trainer_configs)}")
-    config_batch_size = 36
+    config_batch_size = 18
     config_batches = []
     batch_i = 0
     while batch_i < len(trainer_configs):
