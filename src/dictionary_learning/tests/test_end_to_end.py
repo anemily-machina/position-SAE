@@ -262,7 +262,7 @@ def test_hyperparameters():
     trainer_configs = []
 
     for params in param_iter:
-        expansion_factor, k, learning_rate, warmup_steps = params
+        learning_rate, warmup_steps, k, expansion_factor = params
         trainer_configs.extend(
             [
                 {
