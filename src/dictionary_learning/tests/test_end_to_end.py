@@ -284,7 +284,6 @@ def test_hyperparameters():
             ]
         )
 
-    print(f"len trainer configs: {len(trainer_configs)}")
     config_batch_size = 16
     config_batches = []
     batch_i = 0
@@ -294,6 +293,11 @@ def test_hyperparameters():
         config_batches.append(batch)
         batch_i = next_batch_i
 
+    print()
+    print(f"len trainer configs: {len(trainer_configs)}")
+    print(f"number of batches: {len(config_batches)}")
+    print()
+
     for b_i, config_batch in enumerate(config_batches):
 
         output_dir = f"{SAVE_DIR}/hyper_sweep_{b_i}"
@@ -301,7 +305,8 @@ def test_hyperparameters():
         # if training stoped part way, make sure to delete the partial folder for the failed run
         if output_dir is not None:
             if os.path.isdir(output_dir):
-                return
+                print(f"batch already complted. dir exits: {output_dir}")
+                continue
 
         activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
