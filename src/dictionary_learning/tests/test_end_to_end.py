@@ -298,6 +298,11 @@ def test_hyperparameters():
 
         output_dir = f"{SAVE_DIR}/hyper_sweep_{b_i}"
 
+        # if training stoped part way, make sure to delete the partial folder for the failed run
+        if output_dir is not None:
+            if os.path.isdir(output_dir):
+                return
+
         activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
         trainSAE(
