@@ -15,6 +15,8 @@ from dictionary_learning.dictionary import (
 )
 from dictionary_learning.evaluation import evaluate
 
+from utils import save_json
+
 from buffer import make_subsampling_load_buffer
 
 from itertools import product
@@ -24,37 +26,6 @@ import random
 
 import torch as t
 from nnsight import LanguageModel
-
-EXPECTED_RESULTS = {
-    "AutoEncoderTopK": {
-        "l2_loss": 4.362327718734742,
-        "l1_loss": 50.94957427978515,
-        "l0": 40.0,
-        "frac_variance_explained": 0.9578053653240204,
-        "cossim": 0.9478691875934601,
-        "l2_ratio": 0.9478908002376556,
-        "relative_reconstruction_bias": 0.999762898683548,
-        "loss_original": 3.3361297130584715,
-        "loss_reconstructed": 3.8404462814331053,
-        "loss_zero": 13.251659297943116,
-        "frac_recovered": 0.948982036113739,
-        "frac_alive": 0.99951171875,
-    },
-    "AutoEncoder": {
-        "l2_loss": 6.822444677352905,
-        "l1_loss": 19.382131576538086,
-        "l0": 37.45087890625,
-        "frac_variance_explained": 0.8993501663208008,
-        "cossim": 0.8791120409965515,
-        "l2_ratio": 0.74552041888237,
-        "relative_reconstruction_bias": 0.9595054805278778,
-        "loss_original": 3.3361297130584715,
-        "loss_reconstructed": 5.208198881149292,
-        "loss_zero": 13.251659297943116,
-        "frac_recovered": 0.8106247961521149,
-        "frac_alive": 0.99658203125,
-    },
-}
 
 DEVICE = "cuda:0"
 SAVE_DIR = "./test_data"
@@ -209,6 +180,10 @@ def test_evaluation():
 
         activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
+        print()
+        print(config)
+        print()
+
         eval_results = evaluate(
             dictionary,
             activation_buffer,
@@ -219,20 +194,12 @@ def test_evaluation():
             n_batches=n_batches,
         )
 
+        print()
         print(eval_results)
+        print()
 
-        # dict_class = config["trainer"]["dict_class"]
-        # expected_results = EXPECTED_RESULTS[dict_class]
-
-        # max_diff = 0
-        # max_diff_percent = 0
-        # for key, value in expected_results.items():
-        #     diff = abs(eval_results[key] - value)
-        #     max_diff = max(max_diff, diff)
-        #     max_diff_percent = max(max_diff_percent, diff / value)
-
-        # print(f"Max diff: {max_diff}, max diff %: {max_diff_percent}")
-        # assert max_diff < EVAL_TOLERANCE
+        eval_file = os.path.join(ae_path, "eval.json")
+        save_json(eval_results, eval_file, indent=2)
 
 
 def test_hyperparameters():
