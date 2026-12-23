@@ -200,6 +200,7 @@ def test_evaluation():
     #         break
 
     for ae_path in ae_paths:
+
         dictionary, config = load_dictionary(ae_path, DEVICE)
         # dictionary = dictionary.to(dtype="cuda:0")
 

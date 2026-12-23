@@ -4,7 +4,6 @@ import torch.nn.functional as F
 import einops
 from collections import namedtuple
 from typing import Optional
-from math import isclose
 
 from ..dictionary import Dictionary
 from ..trainers.trainer import (
@@ -15,60 +14,36 @@ from ..trainers.trainer import (
 )
 
 
-def apply_temperature(probabilities: list[float], temperature: float) -> list[float]:
-    """
-    Apply temperature scaling to a list of probabilities using PyTorch.
-
-    Args:
-        probabilities (list[float]): Initial probability distribution
-        temperature (float): Temperature parameter (> 0)
-
-    Returns:
-        list[float]: Scaled and normalized probabilities
-    """
-    probs_tensor = t.tensor(probabilities, dtype=t.float32)
-    logits = t.log(probs_tensor)
-    scaled_logits = logits / temperature
-    scaled_probs = t.nn.functional.softmax(scaled_logits, dim=0)
-
-    return scaled_probs.tolist()
-
-
-class MatryoshkaBatchTopKSAE(Dictionary, nn.Module):
-    def __init__(self, activation_dim: int, dict_size: int, k: int, group_sizes: list[int]):
+class BatchTopKSAE(Dictionary, nn.Module):
+    def __init__(self, activation_dim: int, dict_size: int, k: int):
         super().__init__()
         self.activation_dim = activation_dim
         self.dict_size = dict_size
 
-        assert sum(group_sizes) == dict_size, "group sizes must sum to dict_size"
-        assert all(s > 0 for s in group_sizes), "all group sizes must be positive"
-
         assert isinstance(k, int) and k > 0, f"k={k} must be a positive integer"
+
         self.register_buffer("k", t.tensor(k, dtype=t.int))
         self.register_buffer("threshold", t.tensor(-1.0, dtype=t.float32))
 
-        self.active_groups = len(group_sizes)
-        group_indices = [0] + list(t.cumsum(t.tensor(group_sizes), dim=0))
-        self.group_indices = group_indices
+        self.decoder = nn.Linear(dict_size, activation_dim, bias=False)
+        self.decoder.weight.data = set_decoder_norm_to_unit_norm(
+            self.decoder.weight, activation_dim, dict_size
+        )
 
-        self.register_buffer("group_sizes", t.tensor(group_sizes))
-
-        self.W_enc = nn.Parameter(t.empty(activation_dim, dict_size))
-        self.b_enc = nn.Parameter(t.zeros(dict_size))
-        self.W_dec = nn.Parameter(t.nn.init.kaiming_uniform_(t.empty(dict_size, activation_dim)))
+        self.encoder = nn.Linear(activation_dim, dict_size)
+        self.encoder.weight.data = self.decoder.weight.T.clone()
+        self.encoder.bias.data.zero_()
         self.b_dec = nn.Parameter(t.zeros(activation_dim))
 
-        # We must transpose because we are using nn.Parameter, not nn.Linear
-        self.W_dec.data = set_decoder_norm_to_unit_norm(
-            self.W_dec.data.T, activation_dim, dict_size
-        ).T
-        self.W_enc.data = self.W_dec.data.clone().T
-
-    def encode(self, x: t.Tensor, return_active: bool = False, use_threshold: bool = True):
-        post_relu_feat_acts_BF = nn.functional.relu((x - self.b_dec) @ self.W_enc + self.b_enc)
+    def encode(
+        self, x: t.Tensor, return_active: bool = False, use_threshold: bool = True
+    ):
+        post_relu_feat_acts_BF = nn.functional.relu(self.encoder(x - self.b_dec))
 
         if use_threshold:
-            encoded_acts_BF = post_relu_feat_acts_BF * (post_relu_feat_acts_BF > self.threshold)
+            encoded_acts_BF = post_relu_feat_acts_BF * (
+                post_relu_feat_acts_BF > self.threshold
+            )
         else:
             # Flatten and perform batch top-k
             flattened_acts = post_relu_feat_acts_BF.flatten()
@@ -80,16 +55,13 @@ class MatryoshkaBatchTopKSAE(Dictionary, nn.Module):
                 .reshape(post_relu_feat_acts_BF.shape)
             )
 
-        max_act_index = self.group_indices[self.active_groups]
-        encoded_acts_BF[:, max_act_index:] = 0
-
         if return_active:
             return encoded_acts_BF, encoded_acts_BF.sum(0) > 0, post_relu_feat_acts_BF
         else:
             return encoded_acts_BF
 
     def decode(self, x: t.Tensor) -> t.Tensor:
-        return x @ self.W_dec + self.b_dec
+        return self.decoder(x) + self.b_dec
 
     def forward(self, x: t.Tensor, output_features: bool = False):
         encoded_acts_BF = self.encode(x)
@@ -100,32 +72,29 @@ class MatryoshkaBatchTopKSAE(Dictionary, nn.Module):
         else:
             return x_hat_BD, encoded_acts_BF
 
-    @t.no_grad()
     def scale_biases(self, scale: float):
-        self.b_enc.data *= scale
+        self.encoder.bias.data *= scale
         self.b_dec.data *= scale
         if self.threshold >= 0:
             self.threshold *= scale
 
     @classmethod
-    def from_pretrained(cls, path, k=None, device=None, **kwargs) -> "MatryoshkaBatchTopKSAE":
+    def from_pretrained(cls, path, k=None, device=None, **kwargs) -> "BatchTopKSAE":
         state_dict = t.load(path)
-        activation_dim, dict_size = state_dict["W_enc"].shape
+        dict_size, activation_dim = state_dict["encoder.weight"].shape
         if k is None:
             k = state_dict["k"].item()
         elif "k" in state_dict and k != state_dict["k"].item():
             raise ValueError(f"k={k} != {state_dict['k'].item()}=state_dict['k']")
 
-        group_sizes = state_dict["group_sizes"].tolist()
-
-        autoencoder = cls(activation_dim, dict_size, k=k, group_sizes=group_sizes)
+        autoencoder = cls(activation_dim, dict_size, k)
         autoencoder.load_state_dict(state_dict)
         if device is not None:
             autoencoder.to(device)
         return autoencoder
 
 
-class MatryoshkaBatchTopKTrainer(SAETrainer):
+class BatchTopKTrainer(SAETrainer):
     def __init__(
         self,
         steps: int,  # total number of steps to train for
@@ -134,9 +103,7 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
         k: int,
         layer: int,
         lm_name: str,
-        group_fractions: list[float],
-        group_weights: Optional[list[float]] = None,
-        dict_class: type = MatryoshkaBatchTopKSAE,
+        dict_class: type = BatchTopKSAE,
         lr: Optional[float] = None,
         auxk_alpha: float = 1 / 32,
         warmup_steps: int = 1000,
@@ -165,24 +132,7 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
             t.manual_seed(seed)
             t.cuda.manual_seed_all(seed)
 
-        assert isclose(sum(group_fractions), 1.0), "group_fractions must sum to 1.0"
-        # Calculate all groups except the last one
-        group_sizes = [int(f * dict_size) for f in group_fractions[:-1]]
-        # Put remainder in the last group
-        group_sizes.append(dict_size - sum(group_sizes))
-
-        if group_weights is None:
-            group_weights = [(1.0 / len(group_sizes))] * len(group_sizes)
-
-        assert len(group_sizes) == len(group_weights), (
-            "group_sizes and group_weights must have the same length"
-        )
-
-        self.group_fractions = group_fractions
-        self.group_sizes = group_sizes
-        self.group_weights = group_weights
-
-        self.ae = dict_class(activation_dim, dict_size, k, group_sizes)
+        self.ae = dict_class(activation_dim, dict_size, k)
 
         if device is None:
             self.device = "cuda" if t.cuda.is_available() else "cpu"
@@ -196,27 +146,34 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
             # Auto-select LR using 1 / sqrt(d) scaling law from Figure 3 of the paper
             scale = dict_size / (2**14)
             self.lr = 2e-4 / scale**0.5
+
         self.auxk_alpha = auxk_alpha
         self.dead_feature_threshold = 10_000_000
         self.top_k_aux = activation_dim // 2  # Heuristic from B.1 of the paper
-
-        self.optimizer = t.optim.Adam(self.ae.parameters(), lr=self.lr, betas=(0.9, 0.999))
-
-        lr_fn = get_lr_schedule(steps, warmup_steps, decay_start, resample_steps=None)
-        self.scheduler = t.optim.lr_scheduler.LambdaLR(self.optimizer, lr_lambda=lr_fn)
-
         self.num_tokens_since_fired = t.zeros(dict_size, dtype=t.long, device=device)
-        self.logging_parameters = ["effective_l0", "dead_features", "pre_norm_auxk_loss"]
+        self.logging_parameters = [
+            "effective_l0",
+            "dead_features",
+            "pre_norm_auxk_loss",
+        ]
         self.effective_l0 = -1
         self.dead_features = -1
         self.pre_norm_auxk_loss = -1
+
+        self.optimizer = t.optim.Adam(
+            self.ae.parameters(), lr=self.lr, betas=(0.9, 0.999)
+        )
+
+        lr_fn = get_lr_schedule(steps, warmup_steps, decay_start=decay_start)
+
+        self.scheduler = t.optim.lr_scheduler.LambdaLR(self.optimizer, lr_lambda=lr_fn)
 
     def get_auxiliary_loss(self, residual_BD: t.Tensor, post_relu_acts_BF: t.Tensor):
         dead_features = self.num_tokens_since_fired >= self.dead_feature_threshold
         self.dead_features = int(dead_features.sum())
 
-        if self.dead_features > 0:
-            k_aux = min(self.top_k_aux, self.dead_features)
+        if dead_features.sum() > 0:
+            k_aux = min(self.top_k_aux, dead_features.sum())
 
             auxk_latents = t.where(dead_features[None], post_relu_acts_BF, -t.inf)
 
@@ -224,19 +181,28 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
             auxk_acts, auxk_indices = auxk_latents.topk(k_aux, sorted=False)
 
             auxk_buffer_BF = t.zeros_like(post_relu_acts_BF)
-            auxk_acts_BF = auxk_buffer_BF.scatter_(dim=-1, index=auxk_indices, src=auxk_acts)
+            auxk_acts_BF = auxk_buffer_BF.scatter_(
+                dim=-1, index=auxk_indices, src=auxk_acts
+            )
 
-            # We don't want to apply the bias
-            x_reconstruct_aux = auxk_acts_BF @ self.ae.W_dec
+            # Note: decoder(), not decode(), as we don't want to apply the bias
+            x_reconstruct_aux = self.ae.decoder(auxk_acts_BF)
             l2_loss_aux = (
-                (residual_BD.float() - x_reconstruct_aux.float()).pow(2).sum(dim=-1).mean()
+                (residual_BD.float() - x_reconstruct_aux.float())
+                .pow(2)
+                .sum(dim=-1)
+                .mean()
             )
 
             self.pre_norm_auxk_loss = l2_loss_aux
 
             # normalization from OpenAI implementation: https://github.com/openai/sparse_autoencoder/blob/main/sparse_autoencoder/kernels.py#L614
-            residual_mu = residual_BD.mean(dim=0)[None, :].broadcast_to(residual_BD.shape)
-            loss_denom = (residual_BD.float() - residual_mu.float()).pow(2).sum(dim=-1).mean()
+            residual_mu = residual_BD.mean(dim=0)[None, :].broadcast_to(
+                residual_BD.shape
+            )
+            loss_denom = (
+                (residual_BD.float() - residual_mu.float()).pow(2).sum(dim=-1).mean()
+            )
             normalized_auxk_loss = l2_loss_aux / loss_denom
 
             return normalized_auxk_loss.nan_to_num(0.0)
@@ -270,26 +236,9 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
         if step > self.threshold_start_step:
             self.update_threshold(f)
 
-        x_reconstruct = t.zeros_like(x) + self.ae.b_dec
-        total_l2_loss = 0.0
-        l2_losses = t.tensor([]).to(self.device)
+        x_hat = self.ae.decode(f)
 
-        # We could potentially refactor the ae class to use W_dec_chunks instead of W_dec, may be more efficient
-        W_dec_chunks = t.split(self.ae.W_dec, self.ae.group_sizes.tolist(), dim=0)
-        f_chunks = t.split(f, self.ae.group_sizes.tolist(), dim=1)
-
-        for i in range(self.ae.active_groups):
-            W_dec_slice = W_dec_chunks[i]
-            acts_slice = f_chunks[i]
-            x_reconstruct = x_reconstruct + acts_slice @ W_dec_slice
-
-            l2_loss = (x - x_reconstruct).pow(2).sum(dim=-1).mean() * self.group_weights[i]
-            total_l2_loss += l2_loss
-            l2_losses = t.cat([l2_losses, l2_loss.unsqueeze(0)])
-
-        min_l2_loss = l2_losses.min().item()
-        max_l2_loss = l2_losses.max().item()
-        mean_l2_loss = l2_losses.mean()
+        e = x - x_hat
 
         self.effective_l0 = self.k
 
@@ -299,56 +248,58 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
         self.num_tokens_since_fired += num_tokens_in_step
         self.num_tokens_since_fired[did_fire] = 0
 
-        auxk_loss = self.get_auxiliary_loss((x - x_reconstruct).detach(), post_relu_acts_BF)
-        loss = mean_l2_loss + self.auxk_alpha * auxk_loss
+        l2_loss = e.pow(2).sum(dim=-1).mean()
+        auxk_loss = self.get_auxiliary_loss(e.detach(), post_relu_acts_BF)
+        loss = l2_loss + self.auxk_alpha * auxk_loss
 
         if not logging:
             return loss
         else:
             return namedtuple("LossLog", ["x", "x_hat", "f", "losses"])(
                 x,
-                x_reconstruct,
+                x_hat,
                 f,
                 {
-                    "l2_loss": mean_l2_loss.item(),
+                    "l2_loss": l2_loss.item(),
                     "auxk_loss": auxk_loss.item(),
                     "loss": loss.item(),
-                    "min_l2_loss": min_l2_loss,
-                    "max_l2_loss": max_l2_loss,
                 },
             )
 
     def update(self, step, x):
         if step == 0:
             median = self.geometric_median(x)
+            median = median.to(self.ae.b_dec.dtype)
             self.ae.b_dec.data = median
 
         x = x.to(self.device)
         loss = self.loss(x, step=step)
         loss.backward()
 
-        # We must transpose because we are using nn.Parameter, not nn.Linear
-        self.ae.W_dec.grad = remove_gradient_parallel_to_decoder_directions(
-            self.ae.W_dec.T, self.ae.W_dec.grad.T, self.ae.activation_dim, self.ae.dict_size
-        ).T
+        self.ae.decoder.weight.grad = remove_gradient_parallel_to_decoder_directions(
+            self.ae.decoder.weight,
+            self.ae.decoder.weight.grad,
+            self.ae.activation_dim,
+            self.ae.dict_size,
+        )
         t.nn.utils.clip_grad_norm_(self.ae.parameters(), 1.0)
 
         self.optimizer.step()
         self.optimizer.zero_grad()
         self.scheduler.step()
 
-        # We must transpose because we are using nn.Parameter, not nn.Linear
-        self.ae.W_dec.data = set_decoder_norm_to_unit_norm(
-            self.ae.W_dec.T, self.ae.activation_dim, self.ae.dict_size
-        ).T
+        # Make sure the decoder is still unit-norm
+        self.ae.decoder.weight.data = set_decoder_norm_to_unit_norm(
+            self.ae.decoder.weight, self.ae.activation_dim, self.ae.dict_size
+        )
 
         return loss.item()
 
     @property
     def config(self):
         return {
-            "trainer_class": "MatryoshkaBatchTopKTrainer",
-            "dict_class": "MatryoshkaBatchTopKSAE",
+            "trainer_class": "BatchTopKTrainer",
+            "dict_class": "BatchTopKSAE",
             "lr": self.lr,
             "steps": self.steps,
             "auxk_alpha": self.auxk_alpha,
@@ -360,9 +311,6 @@ class MatryoshkaBatchTopKTrainer(SAETrainer):
             "seed": self.seed,
             "activation_dim": self.ae.activation_dim,
             "dict_size": self.ae.dict_size,
-            "group_fractions": self.group_fractions,
-            "group_weights": self.group_weights,
-            "group_sizes": self.group_sizes,
             "k": self.ae.k.item(),
             "device": self.device,
             "layer": self.layer,
