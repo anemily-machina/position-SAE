@@ -170,7 +170,14 @@ def test_evaluation():
     #     if i > buffer_size * n_batches:
     #         break
 
+    ae_paths = sorted(ae_paths)
+
     for ae_path in ae_paths:
+
+        eval_file = os.path.join(ae_path, "eval.json")
+
+        if os.path.isfile(eval_file):
+            continue
 
         dictionary, config = load_dictionary(ae_path, DEVICE)
         # dictionary = dictionary.to(dtype="cuda:0")
@@ -198,7 +205,6 @@ def test_evaluation():
         print(eval_results)
         print()
 
-        eval_file = os.path.join(ae_path, "eval.json")
         save_json(eval_results, eval_file, indent=2)
 
 
