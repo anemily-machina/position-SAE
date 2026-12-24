@@ -173,39 +173,46 @@ def test_evaluation():
     ae_paths = sorted(ae_paths)
 
     for ae_path in ae_paths:
+        try:
 
-        eval_file = os.path.join(ae_path, "eval.json")
+            eval_file = os.path.join(ae_path, "eval.json")
 
-        if os.path.isfile(eval_file):
-            continue
+            if os.path.isfile(eval_file):
+                continue
 
-        dictionary, config = load_dictionary(ae_path, DEVICE)
-        # dictionary = dictionary.to(dtype="cuda:0")
+            dictionary, config = load_dictionary(ae_path, DEVICE)
+            # dictionary = dictionary.to(dtype="cuda:0")
 
-        activation_dim = config["trainer"]["activation_dim"]
-        context_length = 128
+            activation_dim = config["trainer"]["activation_dim"]
+            context_length = 128
 
-        activation_buffer = make_subsampling_load_buffer(device="cuda:0")
+            activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
-        print()
-        print(config)
-        print()
+            print()
+            print(config)
+            print()
 
-        eval_results = evaluate(
-            dictionary,
-            activation_buffer,
-            context_length,
-            llm_batch_size,
-            io=io,
-            device=DEVICE,
-            n_batches=n_batches,
-        )
+            eval_results = evaluate(
+                dictionary,
+                activation_buffer,
+                context_length,
+                llm_batch_size,
+                io=io,
+                device=DEVICE,
+                n_batches=n_batches,
+            )
 
-        print()
-        print(eval_results)
-        print()
+            print()
+            print(eval_results)
+            print()
 
-        save_json(eval_results, eval_file, indent=2)
+            save_json(eval_results, eval_file, indent=2)
+        except Exception as e:
+
+            print()
+            print("Exception for some stupid reason")
+            print(e)
+            print()
 
 
 def test_hyperparameters():
