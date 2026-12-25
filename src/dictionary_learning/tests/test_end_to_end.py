@@ -212,6 +212,7 @@ def test_evaluation():
             print()
             print("Exception for some stupid reason")
             print(e)
+            print(ae_path)
             print()
 
 
