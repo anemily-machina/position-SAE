@@ -159,6 +159,13 @@ def trainSAE(
         del config["trainer"]
         trainers.append(trainer_class(**config))
 
+    # if training stoped part way, make sure to delete the partial folder for the failed run
+    # we exit here to make sure that restarting will result in different initializaion (if not the same as one fill run)
+    if save_dir is not None:
+        if os.path.isdir(save_dir):
+            print(f"batch already complted. dir exits: {save_dir}")
+            return
+
     wandb_processes = []
     log_queues = []
 

@@ -222,7 +222,7 @@ def test_hyperparameters():
 
     sae_batch_size = 8192
 
-    num_tokens = 100_000_000
+    num_tokens = 50_000_000
     steps = num_tokens // sae_batch_size  # Total number of batches to train
     save_steps = None
 
@@ -285,12 +285,6 @@ def test_hyperparameters():
     for b_i, config_batch in enumerate(config_batches):
 
         output_dir = f"{SAVE_DIR}/hyper_sweep_{b_i}"
-
-        # if training stoped part way, make sure to delete the partial folder for the failed run
-        if output_dir is not None:
-            if os.path.isdir(output_dir):
-                print(f"batch already complted. dir exits: {output_dir}")
-                continue
 
         activation_buffer = make_subsampling_load_buffer(device="cuda:0")
 
