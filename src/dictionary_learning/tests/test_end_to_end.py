@@ -280,7 +280,7 @@ def test_hyperparameters():
     print(f"number of batches: {len(config_batches)}")
     print()
 
-    config_batches = config_batches + config_batches
+    config_batches = config_batches + config_batches + config_batches
 
     for b_i, config_batch in enumerate(config_batches):
 
